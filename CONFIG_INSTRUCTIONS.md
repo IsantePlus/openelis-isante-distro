@@ -382,3 +382,54 @@ IsantePLUS fetches results every 30 seconds with the scheduler task **OpenELIS P
 `significantDigits` in `test-results` sets how many decimals OpenELIS keeps. Numeric tests whose IsantePLUS concept accepts decimals use `2`, and urine specific gravity uses `3`. A test whose concept takes whole numbers only uses `0`: IsantePLUS drops a result with decimals for such a concept, with no error, and the order stays open.
 
 Two concepts take whole numbers although their results need decimals: Glycemie (887), which OpenELIS reports in g/l (normal 0.7 to 1.1), and Basophiles (1341, normal 0 to 0.5 %). Their OpenELIS tests keep decimals, so those results do not reach IsantePLUS until the two concepts accept decimals.
+
+---
+
+## 10. Tests that need a change in IsantePLUS
+
+Eight Lab form fields still do not complete the round trip with this configuration. The cause is in IsantePLUS, which is the source of truth, so the fix is made there.
+
+| Lab form field | What goes wrong | Fixed in |
+| :--- | :--- | :--- |
+| Levures simples and Levures bourgeonnantes, female and male branches of Goutte pendante (4 fields) | Both concepts carry LOINC `32765-0`, so OpenELIS cannot tell the orders apart and receives them with no test. | Concept dictionary, plus the OpenELIS `tests` file |
+| Glycemie (`887`) and Basophiles (`1341`) | The concepts take whole numbers only, so IsantePLUS drops every result with decimals and the order stays open. | Concept dictionary |
+| Determine VIH, CDV panel | The CDV field lists only Positif and Négatif. A POOR SAMPLE QUALITY result shows as the number `1304`. | Lab form |
+| Syphilis test rapide, CDV panel | The Lab form has two checkboxes for concept `163626`. A CDV order shows its tick and result in the serology field, and the CDV field stays empty. | Lab form |
+
+The steps use the OpenMRS administration page, `/openmrs/admin/index.htm` on your IsantePLUS address, opened as an administrator. A concept opens for editing at `/openmrs/dictionary/concept.form?conceptId=<id>`.
+
+**Concept changes stay. Lab form changes do not.** On every start, the isanteplus module writes its own copy of the Lab form back. A change made in **Manage HTML Forms** fixes the form until the next restart. To keep it, make the same change in `omod/src/main/webapp/resources/htmlforms/Lab.xml` of the [isanteplus module](https://github.com/IsantePlus/openmrs-module-isanteplus) and deploy the new build.
+
+After each fix, order the test on a new Lab form and follow it through as in [Try a real order](#try-a-real-order).
+
+### Levures: give each concept its own code
+
+1. Open concept `163646` for editing. Under **Mappings**, click **Create New Term**: source `LOINC`, code `0000-306`, name `Simple yeast in microscopy of saline mount`. Then click **Add Mapping**, choose relationship `SAME-AS` and the new term, and click **Save Concept**.
+2. Do the same for concept `163647` with code `0000-307`, name `Budding yeast in microscopy of saline mount`.
+3. In OpenELIS [`tests`](./configs/openelis/configuration/backend/tests/example-tests.csv), set `loinc` to `0000-306` for `Simple yeast in microscopy of saline mount` and to `0000-307` for `Budding yeast in microscopy of saline mount`, then restart OpenELIS. The loader updates the code of an existing test.
+
+The `32765-0` mapping can stay: when a concept has a `SAME-AS` code, that is the code IsantePLUS sends. Instead of steps 1 and 2, you can change the two yeast rows of the concepts file to the new codes with `NEW_LOINC` = `true` and restart IsantePLUS.
+
+### Glycemie and Basophiles: accept decimals
+
+1. Open concept `887` for editing, tick **Allow Decimal?** and click **Save Concept**.
+2. Do the same for concept `1341`.
+
+Nothing changes in OpenELIS: both tests already keep decimals.
+
+### Determine VIH, CDV panel: add the missing answer
+
+1. **HTML Form Entry → Manage HTML Forms** (French: **Gestion des formulaires HTML**), open **Analyse de Laboratoire**.
+2. Find the CDV result field, `id="firsttestvih"`, and give it the same answers as the serology field:
+
+   ```xml
+   answerConceptIds="CIEL:703,CIEL:664,CIEL:1304" answerLabels="Positif,Négatif,ECHANTILLON DE PAUVRE QUALITÉ"
+   ```
+
+3. Click **Save Changes**, and make the same change in `Lab.xml`.
+
+### Syphilis test rapide, CDV panel: one checkbox for the test
+
+The serology checkbox (`id="idsyphitestrap21"`) and the CDV checkbox (`id="cdvsyphilis"`) save the same value, so the form cannot tell them apart. In **Manage HTML Forms**, remove the CDV checkbox and the result field after it, and tick the serology **Syphilis Test Rapide** for a CDV visit. Click **Save Changes**, and make the same change in `Lab.xml`.
+
+The CDV Determine VIH checkbox shows another way: it is wrapped in its own `obsgroup` (`groupingConceptId="c09e78cd-9447-4013-95a7-a8b3f4300b87"`), which keeps it apart from the serology Determine checkbox. Wrapping the CDV syphilis checkbox the same way may also work, but it has not been tested.
