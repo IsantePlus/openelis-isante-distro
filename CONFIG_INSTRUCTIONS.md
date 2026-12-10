@@ -190,7 +190,7 @@ Urine pregnancy test,D,Positif,HL,3,N,Y,N,,
 | `isQuantifiable` | No | `Y` for a measured number, `N` for a list. Blank means `N`. |
 | `isActive` | No | `Y` or `N`. Blank means `Y`. |
 | `isNormal` | No | `Y` marks the normal or expected answer. |
-| `significantDigits` | Numbers only | Decimal places, e.g. `2`. |
+| `significantDigits` | Numbers only | Decimal places, e.g. `2`. Blank means whole numbers only. |
 | `flags` | No | `H` for high, `L` for low. |
 
 **Result types**
@@ -317,7 +317,7 @@ Processed concepts.csv: added=12, skipped=300, notFound=3, errors=0
 
 ### Try a real order
 
-1. IsantePLUS patient dashboard → Laboratory form → choose `OpenELIS` → select the test → send.
+1. IsantePLUS patient dashboard → Laboratory form → choose `OpenELIS` → select the test → send. Tick every test before the first save: editing a saved Lab form sends nothing.
 2. It should appear in OpenELIS under **Electronic Orders**. If not, the test's LOINC codes do not match.
 3. Enter and validate the result in OpenELIS.
 4. In IsantePLUS, run the OpenELIS Pull Task. The result should appear. If a list-of-answers test does not come back, the **answer's** code does not match.
@@ -334,9 +334,9 @@ These nine OpenELIS tests have a LOINC code that appears nowhere in the concepts
 
 | LOINC | Test | Department | Specimen |
 | :--- | :--- | :--- | :--- |
-| `5126-8` | Cytomegalovirus IgM | Hematology | Serum |
 | `6355-2` | Chlamydia trachomatis Ag, immunofluorescence | Hematology | Variable |
 | `6361-0` | Clostridium difficile toxin A+B, immunoassay | Hematology | Serum |
+| `7853-5` | Cytomegalovirus IgM | Hematology | Serum |
 | `13949-3` | Cytomegalovirus IgG | Hematology | Serum |
 | `25338-5` | Dengue virus IgM | Hematology | Serum |
 | `25836-8` | HIV VIRAL LOAD | Molecular Biology | Plasma |
@@ -351,3 +351,30 @@ For each one:
 - **No such concept exists** — create it in IsantePLUS first. The concepts file cannot create concepts.
 
 **Look at `HIV VIRAL LOAD` closely.** OpenELIS gives it `25836-8`, which is the quantitative viral load. The concepts file has a concept called `HIV VIRAL LOAD QUALITATIVE` with `48510-2`, which is the qualitative one. These are genuinely two different codes, so this may be correct — but if the two are meant to be the same test, one side is wrong. It is also the only one of the nine with no row in `test-results`, so unless a result type is already set for it in OpenELIS, results cannot be entered against it.
+
+---
+
+## 9. Deployment notes
+
+### Lab modules in IsantePLUS
+
+Install both files from [`configs/isanteplus/custom_modules/`](./configs/isanteplus/custom_modules/) in the `modules` folder of the OpenMRS data directory, remove any older version of the same module, then restart Tomcat.
+
+| Module | What it does |
+| :--- | :--- |
+| `labintegration-2.3.13-SNAPSHOT.omod` | Creates one test order per ticked test when a Lab form with destination `OpenELIS` is saved for the first time. Editing a saved form creates no order. |
+| `labonfhir-1.5.1-SNAPSHOT.omod` | Sends the Lab form's orders to OpenELIS as one request, and files each returned result in the field where the Lab form shows it. |
+
+### OpenELIS must start once
+
+The OpenELIS `3.2.1.10` image starts the application twice in the same Tomcat, so two copies poll for orders and each order can arrive twice in **Electronic Orders**. [`configs/openelis/tomcat/oe_server.xml`](./configs/openelis/tomcat/oe_server.xml) is that image's `server.xml` with `autoDeploy="false" deployOnStartup="false"`, and `docker-compose.yml` mounts it.
+
+The file belongs to `3.2.1.10` only. When you move to another OpenELIS image, remove the mount: newer images already start once, and an old `server.xml` must not be used with a different version.
+
+### The OpenELIS Pull Task
+
+IsantePLUS fetches results every 30 seconds with the scheduler task **OpenELIS Pull Task**. After every IsantePLUS restart, open **Administration → Manage Scheduler** and check that it is started. If it is not, start it: until then no result comes back.
+
+### Decimals
+
+`significantDigits` in `test-results` sets how many decimals OpenELIS keeps. Numeric tests whose IsantePLUS concept accepts decimals use `2`. Leave it blank for a test whose concept takes whole numbers only, or IsantePLUS refuses the result.
