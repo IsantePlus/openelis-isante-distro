@@ -182,7 +182,7 @@ Urine pregnancy test,D,Positif,HL,3,N,Y,N,,
 
 | Column | Required | What to put |
 | :--- | :--- | :--- |
-| `testName` | **Yes** | Plain test name, **without** the `(Specimen)` part. |
+| `testName` | **Yes** | Plain test name, **without** the `(Specimen)` part. When several tests share the name, only the first is changed: write the full name with its specimen, e.g. `HIV VIRAL LOAD(Plasma)`, to reach one of them. |
 | `resultType` | **Yes** | See below. |
 | `resultValue` | For `D` | The answer, spelled exactly as in `dictionaries`. |
 | `dictionaryCategory` | For `D` | That answer's category. |
@@ -190,7 +190,7 @@ Urine pregnancy test,D,Positif,HL,3,N,Y,N,,
 | `isQuantifiable` | No | `Y` for a measured number, `N` for a list. Blank means `N`. |
 | `isActive` | No | `Y` or `N`. Blank means `Y`. |
 | `isNormal` | No | `Y` marks the normal or expected answer. |
-| `significantDigits` | Numbers only | Decimal places, e.g. `2`. Blank means whole numbers only. |
+| `significantDigits` | Numbers only | Decimal places, e.g. `2`, or `0` for whole numbers. Blank keeps what the test already has. Use `0` when the IsantePLUS concept takes whole numbers: IsantePLUS drops a result with decimals for such a concept. |
 | `flags` | No | `H` for high, `L` for low. |
 
 **Result types**
@@ -206,6 +206,8 @@ Urine pregnancy test,D,Positif,HL,3,N,Y,N,,
 | `C` | Answers depending on an earlier choice | One row per answer. |
 
 **If an answer is not in `dictionaries`, that row is ignored.** This is the most common mistake: the test loads but has nothing to choose from.
+
+**Offer only the answers the Lab form can show.** An answer comes back to IsantePLUS as the concept that carries its `loincCode`. If the test's field on the Lab form does not list that concept, the result reaches Lab History but the field stays empty. An answer with no `loincCode` does not come back at all. Keep such answers with `isActive` = `N` until the Lab form lists them. A row with `N` also switches off an answer that is already in the database.
 
 ---
 
@@ -377,4 +379,6 @@ IsantePLUS fetches results every 30 seconds with the scheduler task **OpenELIS P
 
 ### Decimals
 
-`significantDigits` in `test-results` sets how many decimals OpenELIS keeps. Numeric tests whose IsantePLUS concept accepts decimals use `2`. Leave it blank for a test whose concept takes whole numbers only, or IsantePLUS refuses the result.
+`significantDigits` in `test-results` sets how many decimals OpenELIS keeps. Numeric tests whose IsantePLUS concept accepts decimals use `2`, and urine specific gravity uses `3`. A test whose concept takes whole numbers only uses `0`: IsantePLUS drops a result with decimals for such a concept, with no error, and the order stays open.
+
+Two concepts take whole numbers although their results need decimals: Glycemie (887), which OpenELIS reports in g/l (normal 0.7 to 1.1), and Basophiles (1341, normal 0 to 0.5 %). Their OpenELIS tests keep decimals, so those results do not reach IsantePLUS until the two concepts accept decimals.
